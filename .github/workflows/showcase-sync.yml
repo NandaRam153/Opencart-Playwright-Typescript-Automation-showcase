@@ -1,0 +1,78 @@
+# Mirror tracked files into the public showcase repo on every merge to main.
+#
+# The showcase (NandaRam153/Opencart-Playwright-Typescript-Automation-showcase) is public; this
+# repo is private, so the push must go outward with a token that can write to the showcase.
+# GITHUB_TOKEN cannot reach another repository. Set SHOWCASE_SYNC_TOKEN (fine-grained PAT,
+# Contents: read and write + Workflows: read and write, scoped to the showcase repo only).
+# Without it the job warns and skips.
+#
+# The showcase README is rewritten from the implementation, so scripts/sync_showcase.py
+# preserves it instead of copying this repo's README over it.
+
+name: showcase-sync
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+# Least privilege: this job only reads this repo; the token carries the write.
+permissions:
+    contents: read
+
+concurrency:
+    group: showcase-sync
+    cancel-in-progress: true
+
+jobs:
+    sync:
+        name: sync public showcase
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 1
+
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+
+            - name: Check token
+              env:
+                  TOKEN: ${{ secrets.SHOWCASE_SYNC_TOKEN }}
+              run: |
+                  if [ -z "$TOKEN" ]; then
+                    echo "::warning::SHOWCASE_SYNC_TOKEN is not set — skipping showcase sync."
+                    echo "SKIP_SYNC=1" >> "$GITHUB_ENV"
+                  else
+                    echo "::add-mask::$TOKEN"
+                  fi
+
+            - name: Clone showcase
+              if: env.SKIP_SYNC != '1'
+              env:
+                  TOKEN: ${{ secrets.SHOWCASE_SYNC_TOKEN }}
+              run: |
+                  git clone --depth 1 \
+                    "https://x-access-token:${TOKEN}@github.com/NandaRam153/Opencart-Playwright-Typescript-Automation-showcase.git" \
+                    "$RUNNER_TEMP/showcase"
+
+            - name: Sync tracked files
+              if: env.SKIP_SYNC != '1'
+              run: python scripts/sync_showcase.py --dest "$RUNNER_TEMP/showcase"
+
+            - name: Commit and push
+              if: env.SKIP_SYNC != '1'
+              working-directory: ${{ runner.temp }}/showcase
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add -A
+                  if git diff --cached --quiet; then
+                    echo "showcase already in sync — nothing to push"
+                    exit 0
+                  fi
+                  git commit -m "Sync from Opencart-Playwright-Typescript-automation@${GITHUB_SHA::7}"
+                  git push
