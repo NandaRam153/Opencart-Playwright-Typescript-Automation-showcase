@@ -1,0 +1,17 @@
+
+# Playwright
+node_modules/
+/test-results/
+/src/tests/interviewSamples/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+# Environment and build artifacts
+.env
+packages/pw-core/dist/
+
+# Code review artifacts
+CodeReview.md
+CODEREVIEW.md
